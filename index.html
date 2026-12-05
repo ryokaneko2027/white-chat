@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>White Chat</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:#fff;color:#1D1D1F;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
+body{height:var(--h,100dvh);display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid #007AFF;outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:rgba(255,255,255,.85);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);border-bottom:1px solid #F2F2F7}
+.logo{font-weight:600;font-size:17px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.dot{width:6px;height:6px;border-radius:50%;background:#C7C7CC;transition:background .3s}
+.dot.on{background:#34C759}
+.tools{display:flex;gap:2px}
+.ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#6E6E73;transition:background .15s}
+.ico:hover{background:#F2F2F7}
+.ico svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px 8px;display:flex;flex-direction:column}
+.empty{margin:auto;max-width:260px;text-align:center;color:#8E8E93;font-size:14px}
+.m{max-width:78%;width:fit-content;padding:9px 14px;border-radius:18px;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;animation:in .18s ease-out}
+.m.tight{margin-top:3px}
+.m.me{align-self:flex-end;background:#007AFF;color:#fff;border-bottom-right-radius:6px}
+.m.them{align-self:flex-start;background:#F2F2F7;border-bottom-left-radius:6px}
+.sys{align-self:center;margin-top:10px;font-size:13px;color:#8E8E93;text-align:center}
+@keyframes in{from{opacity:0;transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){.m{animation:none}}
+footer{display:flex;align-items:flex-end;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+textarea{flex:1;resize:none;max-height:140px;padding:9px 16px;border:1px solid #E5E5EA;border-radius:20px;font:inherit;line-height:1.4;color:inherit;background:#fff;outline:none;transition:border-color .15s}
+textarea:focus{border-color:#007AFF}
+.send{width:36px;height:36px;border-radius:50%;background:#007AFF;color:#fff;display:grid;place-items:center;flex:none;transition:background .15s,transform .1s}
+.send:disabled{background:#E5E5EA;cursor:default}
+.send:active:not(:disabled){transform:scale(.92)}
+.send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+dialog{margin:auto;border:0;border-radius:22px;padding:24px;width:min(320px,calc(100vw - 32px));background:#fff;color:#1D1D1F;box-shadow:0 20px 60px rgba(0,0,0,.18);text-align:center}
+dialog::backdrop{background:rgba(0,0,0,.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+dialog h2{font-size:17px;font-weight:600;margin-bottom:6px}
+dialog p{font-size:13px;color:#6E6E73;margin-bottom:16px}
+#qr{display:grid;place-items:center;margin:0 auto 16px;padding:12px;width:fit-content;border:1px solid #F2F2F7;border-radius:16px}
+#qr img,#qr canvas{display:block}
+.btn{display:block;width:100%;padding:12px;border-radius:14px;background:#F2F2F7;font-weight:500;margin-top:8px}
+.btn:hover{background:#E9E9EE}
+.btn.pri{background:#007AFF;color:#fff}
+.btn.pri:hover{background:#0A84FF}
+.btn.del{color:#FF3B30}
+.lbl{font-size:12px;color:#8E8E93;text-align:left;margin-bottom:6px}
+.code{display:block;width:100%;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:#F2F2F7;text-align:left;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;-webkit-user-select:all;transition:background .15s}
+.code:hover{background:#E9E9EE}
+.codein{display:block;width:100%;padding:11px 14px;margin-bottom:0;border:1px solid #E5E5EA;border-radius:12px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:inherit;background:#fff;outline:none;transition:border-color .15s}
+.codein:focus{border-color:#007AFF}
+#scanVideo{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:#F2F2F7;margin-bottom:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">White Chat<span class="dot" id="dot" title="接続状態"></span></div>
+  <div class="tools">
+    <button class="ico" id="inviteBtn" aria-label="QRコードで招待">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3m4 0v4h-4m-3-1v1"/></svg>
+    </button>
+    <button class="ico" id="menuBtn" aria-label="履歴クリアと新規鍵発行">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="list" aria-live="polite"></main>
+
+<footer>
+  <textarea id="input" rows="1" maxlength="1500" placeholder="メッセージ" aria-label="メッセージ"></textarea>
+  <button class="send" id="send" aria-label="送信" disabled>
+    <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+  </button>
+</footer>
+
+<dialog id="inviteDlg">
+  <h2>招待</h2>
+  <p>QRコードを読み取った相手が、このルームに入室します。鍵はURLの # 以降にあり、サーバーには送信されません。</p>
+  <div id="qr"></div>
+  <div class="lbl">招待コード（タップでコピー）</div>
+  <button class="code" id="codeBtn" aria-label="招待コードをコピー"><span id="codeText"></span></button>
+  <button class="btn pri" id="copyBtn">リンクをコピー</button>
+  <button class="btn" id="scanBtn">カメラでQRを読み取る</button>
+  <button class="btn" data-close>閉じる</button>
+</dialog>
+
+<dialog id="scanDlg">
+  <h2>ルームに参加</h2>
+  <p id="scanMsg">QRコードを映すか、招待コードを貼り付けてください。</p>
+  <video id="scanVideo" playsinline muted></video>
+  <input class="codein" id="codeIn" placeholder="招待コードを貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="招待コード">
+  <button class="btn pri" id="joinBtn">コードで参加</button>
+  <button class="btn" data-close>キャンセル</button>
+</dialog>
+
+<dialog id="menuDlg">
+  <h2>ルーム設定</h2>
+  <p>履歴はこの端末にのみ保存されています。</p>
+  <button class="btn" id="clearBtn">履歴を消去</button>
+  <button class="btn del" id="rekeyBtn">新しい鍵を発行</button>
+  <button class="btn" data-close>キャンセル</button>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// ▼ Firebaseコンソールの「プロジェクトの設定」からコピーした値に差し替えてください
+const firebaseConfig = {
+  apiKey: "AIzaSyDkJD4wrn8Lx-He4rvc4v1TJRqI1AW_LAU",
+  authDomain: "white-chat-e2754.firebaseapp.com",
+  databaseURL: "https://white-chat-e2754-default-rtdb.firebaseio.com",
+  projectId: "white-chat-e2754",
+  appId: "1:973221989564:web:c754f9d59367eb6ae254b9"
+};
+
+const TTL = 24 * 60 * 60 * 1000;   // 未受信メッセージの保持時間（24時間）
+const MAX_HIST = 300;
+const K = { room: 'wc_room', key: 'wc_key', me: 'wc_me', hist: 'wc_hist' };
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+/* ---------- storage ---------- */
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+
+/* ---------- base64url ---------- */
+const b64 = buf => {
+  let s = ''; new Uint8Array(buf).forEach(b => s += String.fromCharCode(b));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const unb64 = str => {
+  str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '=';
+  const s = atob(str), u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+};
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+
+/* ---------- crypto (AES-GCM 256) ---------- */
+async function newIdentity() {
+  const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  return { room: b64(rand(16)), key: b64(await crypto.subtle.exportKey('raw', k)) };
+}
+const importKey = raw => crypto.subtle.importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function encrypt(text) {
+  const iv = rand(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: enc.encode(S.room) }, S.ck, enc.encode(text)));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return b64(out);
+}
+async function decrypt(payload) {
+  const u = unb64(payload);
+  const pt = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: u.slice(0, 12), additionalData: enc.encode(S.room) }, S.ck, u.slice(12));
+  return dec.decode(pt);
+}
+
+/* ---------- state ---------- */
+const S = { room: '', key: '', ck: null, me: '', hist: [], seen: new Set(), ref: null, db: null, ready: false };
+const configured = !firebaseConfig.apiKey.startsWith('YOUR_');
+
+/* ---------- UI ---------- */
+const list = $('list');
+function sys(text) { const d = document.createElement('div'); d.className = 'sys'; d.textContent = text; list.appendChild(d); }
+function empty() {
+  const d = document.createElement('div'); d.className = 'empty'; d.id = 'empty';
+  d.textContent = 'メッセージはありません。右上のQRコードから相手を招待してください。';
+  list.appendChild(d);
+}
+function bubble(m) {
+  $('empty')?.remove();
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const last = list.lastElementChild;
+  const d = document.createElement('div');
+  d.className = 'm ' + (m.me ? 'me' : 'them');
+  if (last && last.classList.contains('m') && last.classList.contains(m.me ? 'me' : 'them')) d.classList.add('tight');
+  d.textContent = m.text;
+  if (m.t) d.title = new Date(m.t).toLocaleString();
+  list.appendChild(d);
+  if (nearBottom || m.me) list.scrollTop = list.scrollHeight;
+}
+function renderAll() {
+  list.textContent = '';
+  if (!configured) sys('firebaseConfig が未設定です。index.html の先頭付近を書き換えてください。');
+  if (!S.hist.length) empty();
+  S.hist.forEach(bubble);
+  list.scrollTop = list.scrollHeight;
+}
+function record(m) {
+  S.seen.add(m.id);
+  S.hist.push(m);
+  if (S.hist.length > MAX_HIST) S.hist = S.hist.slice(-MAX_HIST);
+  ls.set(K.hist, JSON.stringify(S.hist));
+  bubble(m);
+}
+
+/* ---------- room ---------- */
+async function useRoom(room, key, fresh) {
+  S.room = room; S.key = key; S.ck = await importKey(key);
+  ls.set(K.room, room); ls.set(K.key, key);
+  if (fresh) { S.hist = []; ls.set(K.hist, '[]'); }
+  S.seen = new Set(S.hist.map(m => m.id));
+  renderAll();
+  connect();
+}
+function connect() {
+  if (!configured) return;
+  if (S.ref) S.ref.off();
+  S.ref = S.db.ref('rooms/' + S.room + '/msgs');
+  S.ref.on('child_added', onMsg);
+  sweep();
+}
+async function onMsg(snap) {
+  const v = snap.val(), id = snap.key;
+  if (!v || S.seen.has(id) || typeof v.d !== 'string') return;
+  S.seen.add(id);
+  try {
+    const text = await decrypt(v.d);
+    const mine = v.s === S.me;
+    record({ id, me: mine, text, t: v.t });
+    if (!mine) snap.ref.remove();          // 受信したらサーバーから削除
+  } catch { /* 復号できないデータは表示も削除もしない（TTLで掃除） */ }
+}
+function sweep() {
+  if (!S.ref) return;
+  S.ref.orderByChild('t').endAt(Date.now() - TTL).once('value', s => s.forEach(c => { c.ref.remove(); }));
+}
+
+async function send() {
+  const ta = $('input'), text = ta.value.trim();
+  if (!text || !configured || !S.ck) return;
+  ta.value = ''; autosize(); ta.focus();
+  const r = S.ref.push();
+  record({ id: r.key, me: true, text, t: Date.now() });
+  try {
+    await r.set({ s: S.me, d: await encrypt(text), t: firebase.database.ServerValue.TIMESTAMP });
+  } catch { sys('送信に失敗しました。接続とセキュリティルールを確認してください。'); }
+}
+
+/* ---------- invite hash ---------- */
+const HASH_RE = /^([A-Za-z0-9_-]{16,64}):([A-Za-z0-9_-]{43})$/;
+async function handleHash() {
+  const m = HASH_RE.exec(location.hash.slice(1));
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (m[1] !== S.room || m[2] !== S.key) await useRoom(m[1], m[2], m[1] !== S.room);
+  return true;
+}
+function inviteURL() { return location.origin + location.pathname + '#' + S.room + ':' + S.key; }
+
+/* ---------- input ---------- */
+const ta = $('input');
+function autosize() {
+  ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
+  $('send').disabled = !ta.value.trim();
+}
+ta.addEventListener('input', autosize);
+ta.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
+});
+$('send').addEventListener('click', send);
+
+/* ---------- dialogs ---------- */
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+$('inviteBtn').addEventListener('click', () => {
+  const url = inviteURL(), box = $('qr');
+  box.textContent = '';
+  new QRCode(box, { text: url, width: 200, height: 200, colorDark: '#1D1D1F', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  $('copyBtn').textContent = 'リンクをコピー';
+  $('codeText').textContent = S.room + ':' + S.key;
+  $('inviteDlg').showModal();
+});
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch {
+    const e = document.createElement('textarea'); e.value = t; document.body.appendChild(e); e.select();
+    document.execCommand('copy'); e.remove();
+  }
+}
+$('copyBtn').addEventListener('click', async () => {
+  await copyText(inviteURL());
+  $('copyBtn').textContent = 'コピーしました';
+});
+$('codeBtn').addEventListener('click', async () => {
+  await copyText(S.room + ':' + S.key);
+  $('codeText').textContent = 'コピーしました';
+  setTimeout(() => { $('codeText').textContent = S.room + ':' + S.key; }, 1200);
+});
+$('menuBtn').addEventListener('click', () => $('menuDlg').showModal());
+$('clearBtn').addEventListener('click', () => {
+  S.hist = []; ls.set(K.hist, '[]'); S.seen = new Set(); renderAll(); $('menuDlg').close();
+});
+$('rekeyBtn').addEventListener('click', async () => {
+  if (!confirm('新しい鍵とルームを発行します。現在のルームには戻れず、履歴も消去されます。よろしいですか？')) return;
+  const id = await newIdentity();
+  await useRoom(id.room, id.key, true);
+  $('menuDlg').close();
+});
+
+/* ---------- QR scan (camera) ---------- */
+const scanDlg = $('scanDlg'), scanVideo = $('scanVideo'), scanMsg = $('scanMsg');
+let scanStream = null, scanRaf = 0;
+function stopScan() {
+  cancelAnimationFrame(scanRaf);
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  scanStream = null; scanVideo.srcObject = null;
+}
+scanDlg.addEventListener('close', stopScan);
+function onScan(text) {
+  const i = text.indexOf('#');
+  const m = HASH_RE.exec((i < 0 ? text : text.slice(i + 1)).trim());
+  if (!m) { scanMsg.textContent = 'White Chatの招待コードではありません。'; return false; }
+  const ok = m[1] === S.room || !S.hist.length || confirm('このルームに参加すると、現在の履歴は消去されます。よろしいですか？');
+  scanDlg.close();
+  if (ok) location.hash = m[0];
+  return true;
+}
+$('joinBtn').addEventListener('click', () => { onScan($('codeIn').value); });
+$('codeIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); onScan($('codeIn').value); }
+});
+$('scanBtn').addEventListener('click', async () => {
+  $('inviteDlg').close();
+  scanMsg.textContent = 'QRコードを映すか、招待コードを貼り付けてください。';
+  $('codeIn').value = '';
+  scanDlg.showModal();
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch {
+    scanMsg.textContent = 'カメラを使用できません。ブラウザのカメラ許可を確認してください。';
+    return;
+  }
+  if (!scanDlg.open) { stopScan(); return; }
+  scanVideo.srcObject = scanStream;
+  try { await scanVideo.play(); } catch {}
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  const tick = () => {
+    if (!scanStream) return;
+    if (scanVideo.readyState >= 2 && scanVideo.videoWidth) {
+      const w = 480, h = Math.round(w * scanVideo.videoHeight / scanVideo.videoWidth);
+      cv.width = w; cv.height = h; cx.drawImage(scanVideo, 0, 0, w, h);
+      const r = jsQR(cx.getImageData(0, 0, w, h).data, w, h);
+      if (r && r.data && onScan(r.data)) return;
+    }
+    scanRaf = requestAnimationFrame(tick);
+  };
+  tick();
+});
+
+/* ---------- mobile keyboard ---------- */
+if (window.visualViewport) {
+  const fit = () => { document.documentElement.style.setProperty('--h', visualViewport.height + 'px'); window.scrollTo(0, 0); list.scrollTop = list.scrollHeight; };
+  visualViewport.addEventListener('resize', fit);
+  visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
+}
+
+/* ---------- boot ---------- */
+(async function () {
+  if (!window.crypto || !crypto.subtle) {
+    sys('Web Crypto が使えません。HTTPS（または localhost）で開いてください。');
+    return;
+  }
+  S.me = ls.get(K.me, '') || b64(rand(9)); ls.set(K.me, S.me);
+  try { S.hist = JSON.parse(ls.get(K.hist, '[]')) || []; } catch { S.hist = []; }
+  if (configured) {
+    firebase.initializeApp(firebaseConfig);
+    S.db = firebase.database();
+    S.db.ref('.info/connected').on('value', s => $('dot').classList.toggle('on', s.val() === true));
+  }
+  window.addEventListener('hashchange', handleHash);
+  if (await handleHash()) { setInterval(sweep, 600000); return; }
+  let room = ls.get(K.room, ''), key = ls.get(K.key, '');
+  if (!HASH_RE.test(room + ':' + key)) { const id = await newIdentity(); room = id.room; key = id.key; S.hist = []; }
+  await useRoom(room, key, false);
+  setInterval(sweep, 600000);
+})();
+</script>
+
+<!--
+■ Firebase側の設定3ステップ
+1. プロジェクト作成：https://console.firebase.google.com で新規プロジェクトを作成 →「ウェブアプリを追加」して表示される firebaseConfig を、上の firebaseConfig に貼り替える。
+2. Realtime Database有効化：「構築 > Realtime Database > データベースを作成」。表示された databaseURL が firebaseConfig.databaseURL と一致することを確認。
+3. セキュリティルール設定：「ルール」タブに、同梱の database.rules.json の内容を貼り付けて公開する。
+-->
+</body>
+</html>
