@@ -274,7 +274,7 @@ document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e =
 $('inviteBtn').addEventListener('click', () => {
   const url = inviteURL(), box = $('qr');
   box.textContent = '';
-  new QRCode(box, { text: url, width: 200, height: 200, colorDark: '#1D1D1F', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  new QRCode(box, { text: url, width: 240, height: 240, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.L });
   $('copyBtn').textContent = 'リンクをコピー';
   $('codeText').textContent = S.room + ':' + S.key;
   $('inviteDlg').showModal();
@@ -334,7 +334,7 @@ $('scanBtn').addEventListener('click', async () => {
   $('codeIn').value = '';
   scanDlg.showModal();
   try {
-    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
   } catch {
     scanMsg.textContent = 'カメラを使用できません。ブラウザのカメラ許可を確認してください。';
     return;
@@ -342,14 +342,31 @@ $('scanBtn').addEventListener('click', async () => {
   if (!scanDlg.open) { stopScan(); return; }
   scanVideo.srcObject = scanStream;
   try { await scanVideo.play(); } catch {}
+  let det = null;
+  try { if ('BarcodeDetector' in window) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch {}
+  if (!det && typeof jsQR !== 'function') {
+    scanMsg.textContent = '読み取り機能を読み込めませんでした。招待コードを貼り付けてください。';
+    return;
+  }
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-  const tick = () => {
+  let busy = false;
+  const tick = async () => {
     if (!scanStream) return;
-    if (scanVideo.readyState >= 2 && scanVideo.videoWidth) {
-      const w = 480, h = Math.round(w * scanVideo.videoHeight / scanVideo.videoWidth);
-      cv.width = w; cv.height = h; cx.drawImage(scanVideo, 0, 0, w, h);
-      const r = jsQR(cx.getImageData(0, 0, w, h).data, w, h);
-      if (r && r.data && onScan(r.data)) return;
+    if (!busy && scanVideo.readyState >= 2 && scanVideo.videoWidth) {
+      busy = true;
+      let text = '';
+      try {
+        if (det) { const r = await det.detect(scanVideo); if (r.length) text = r[0].rawValue; }
+        if (!text && typeof jsQR === 'function') {
+          const vw = scanVideo.videoWidth, vh = scanVideo.videoHeight, w = Math.min(vw, 960), h = Math.round(w * vh / vw);
+          cv.width = w; cv.height = h; cx.drawImage(scanVideo, 0, 0, w, h);
+          const r = jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          if (r) text = r.data;
+        }
+      } catch {}
+      busy = false;
+      if (!scanStream) return;
+      if (text && onScan(text)) return;
     }
     scanRaf = requestAnimationFrame(tick);
   };
