@@ -47,13 +47,20 @@ dialog{margin:auto;border:0;border-radius:22px;padding:24px;width:min(320px,calc
 dialog::backdrop{background:rgba(0,0,0,.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 dialog h2{font-size:17px;font-weight:600;margin-bottom:6px}
 dialog p{font-size:13px;color:#6E6E73;margin-bottom:16px}
-#qr{display:grid;place-items:center;margin:0 auto 16px;padding:12px;width:fit-content;border:1px solid #F2F2F7;border-radius:16px}
-#qr img,#qr canvas{display:block}
+#qr,#lqr{display:grid;place-items:center;margin:0 auto 16px;padding:12px;width:fit-content;border:1px solid #F2F2F7;border-radius:16px}
+#qr img,#qr canvas,#lqr img,#lqr canvas{display:block}
 .btn{display:block;width:100%;padding:12px;border-radius:14px;background:#F2F2F7;font-weight:500;margin-top:8px}
 .btn:hover{background:#E9E9EE}
 .btn.pri{background:#007AFF;color:#fff}
 .btn.pri:hover{background:#0A84FF}
 .btn.del{color:#FF3B30}
+[hidden]{display:none!important}
+#lobby{flex:1;display:grid;place-items:center;padding:24px;overflow-y:auto}
+.lob{width:min(320px,100%);text-align:center}
+.lob h1{font-size:22px;font-weight:600;letter-spacing:-.01em;margin-bottom:8px}
+.lob p{font-size:14px;color:#6E6E73;margin-bottom:24px}
+body:not(.in-chat) main,body:not(.in-chat) footer,body:not(.in-chat) .tools{display:none}
+body.in-chat #lobby{display:none}
 .lbl{font-size:12px;color:#8E8E93;text-align:left;margin-bottom:6px}
 .code{display:block;width:100%;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:#F2F2F7;text-align:left;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all;-webkit-user-select:all;transition:background .15s}
 .code:hover{background:#E9E9EE}
@@ -79,7 +86,8 @@ select.codein{appearance:none;-webkit-appearance:none;margin-bottom:8px}
   .btn.pri{background:#007AFF;color:#fff}
   .code{background:#2C2C2E}.code:hover{background:#3A3A3C}
   .codein{background:#2C2C2E;border-color:#38383A;color:#F2F2F7}
-  #qr{border-color:#38383A;background:#fff}
+  #qr,#lqr{border-color:#38383A;background:#fff}
+  .lob p{color:#98989F}
   #scanVideo{background:#2C2C2E}
 }
 </style>
@@ -96,6 +104,25 @@ select.codein{appearance:none;-webkit-appearance:none;margin-bottom:8px}
     </button>
   </div>
 </header>
+
+<section id="lobby">
+  <div class="lob">
+    <div id="lobA">
+      <h1>はじめましょう</h1>
+      <p id="lobMsg">相手のコードを読み込むか、自分のコードを相手に読んでもらってください。</p>
+      <button class="btn pri" id="lobRead">コードを読み込む</button>
+      <button class="btn" id="lobShow">コードを表示する</button>
+    </div>
+    <div id="lobB" hidden>
+      <h1>相手の読み込みを待っています</h1>
+      <p id="lwait">相手がQRコードまたは招待コードを読み込むと、自動でチャットが始まります。</p>
+      <div id="lqr"></div>
+      <button class="code" id="lcode" aria-label="招待コードをコピー"><span id="lcodeText"></span></button>
+      <button class="btn" id="lcopy">リンクをコピー</button>
+      <button class="btn" id="lback">戻る</button>
+    </div>
+  </div>
+</section>
 
 <main id="list" aria-live="polite"></main>
 
@@ -170,7 +197,7 @@ const firebaseConfig = {
 
 const TTL = 24 * 60 * 60 * 1000;   // 未受信メッセージの保持時間（24時間）
 const MAX_HIST = 300;
-const K = { room: 'wc_room', key: 'wc_key', me: 'wc_me', hist: 'wc_hist' };
+const K = { room: 'wc_room', key: 'wc_key', me: 'wc_me', hist: 'wc_hist', ready: 'wc_ready' };
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -380,6 +407,8 @@ async function onMsg(snap) {
       if (o.e) m.exp = Date.now() + o.e * 1000;
       record(m);
       if (!mine) notify();
+    } else if (o.k === 'h') {              // 相手がコードを読み込んだ合図
+      if (!S.ready && !mine) enterChat(false);
     } else return;
     if (!mine) {                           // 受信記録（暗号文のハッシュ）を付ける。削除は全員分そろってから
       snap.ref.child('a/' + S.myHandle).set(await sha(v.d, 32)).catch(() => {});
@@ -424,9 +453,44 @@ async function handleHash() {
   const m = HASH_RE.exec(location.hash.slice(1));
   if (!m) return false;
   history.replaceState(null, '', location.pathname + location.search);
-  if (m[1] !== S.room || m[2] !== S.key) await useRoom(m[1], m[2], m[1] !== S.room);
+  const changed = m[1] !== S.room || m[2] !== S.key;
+  if (changed) await useRoom(m[1], m[2], m[1] !== S.room);
+  enterChat(changed);                      // 読み込み完了 → チャット画面へ（新規参加なら合図を送る）
   return true;
 }
+
+/* ---------- start screen (lobby) ---------- */
+function enterChat(hello) {
+  S.ready = true; ls.set(K.ready, '1');
+  document.body.classList.add('in-chat');
+  renderAll();
+  if (hello && configured && S.ref) sendHello();
+}
+async function sendHello() {
+  try { await S.ref.push().set({ d: await encrypt(pack({ k: 'h', s: S.me })), t: firebase.database.ServerValue.TIMESTAMP }); } catch {}
+}
+async function showMine() {
+  const id = await newIdentity();
+  await useRoom(id.room, id.key, true);    // この時点では「準備完了」にしない（相手の読み込みを待つ）
+  const box = $('lqr'); box.textContent = '';
+  new QRCode(box, { text: inviteURL(), width: 240, height: 240, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.L });
+  $('lcodeText').textContent = S.room + ':' + S.key;
+  if (!configured) $('lwait').textContent = 'firebaseConfig が未設定のため、自動ではチャットが始まりません。';
+  $('lobA').hidden = true; $('lobB').hidden = false;
+}
+$('lobRead').addEventListener('click', () => $('scanBtn').click());
+$('lobShow').addEventListener('click', showMine);
+$('lcode').addEventListener('click', async () => {
+  await copyText(S.room + ':' + S.key);
+  $('lcodeText').textContent = 'コピーしました';
+  setTimeout(() => { $('lcodeText').textContent = S.room + ':' + S.key; }, 1200);
+});
+$('lcopy').addEventListener('click', async () => { await copyText(inviteURL()); $('lcopy').textContent = 'コピーしました'; });
+$('lback').addEventListener('click', () => {
+  if (S.ref) { S.ref.off(); S.ref = null; }
+  $('lcopy').textContent = 'リンクをコピー';
+  $('lobB').hidden = true; $('lobA').hidden = false;
+});
 function inviteURL() { return location.origin + location.pathname + '#' + S.room + ':' + S.key; }
 
 /* ---------- input ---------- */
@@ -593,7 +657,8 @@ if (window.visualViewport) {
 /* ---------- boot ---------- */
 (async function () {
   if (!window.crypto || !crypto.subtle) {
-    sys('Web Crypto が使えません。HTTPS（または localhost）で開いてください。');
+    $('lobMsg').textContent = 'Web Crypto が使えません。HTTPS（または localhost）で開いてください。';
+    document.querySelectorAll('#lobA .btn').forEach(b => { b.disabled = true; });
     return;
   }
   S.me = ls.get(K.me, '') || b64(rand(9)); ls.set(K.me, S.me);
@@ -604,11 +669,13 @@ if (window.visualViewport) {
     S.db.ref('.info/connected').on('value', s => $('dot').classList.toggle('on', s.val() === true));
   }
   window.addEventListener('hashchange', handleHash);
-  if (await handleHash()) { setInterval(sweep, 600000); return; }
-  let room = ls.get(K.room, ''), key = ls.get(K.key, '');
-  if (!HASH_RE.test(room + ':' + key)) { const id = await newIdentity(); room = id.room; key = id.key; S.hist = []; }
-  await useRoom(room, key, false);
   setInterval(sweep, 600000);
+  if (await handleHash()) return;
+  const room = ls.get(K.room, ''), key = ls.get(K.key, '');
+  if ((ls.get(K.ready, '') === '1' || S.hist.length) && HASH_RE.test(room + ':' + key)) {
+    await useRoom(room, key, false);
+    enterChat(false);
+  }                                        // それ以外は、はじめる画面のまま（履歴がある既存利用者はそのまま入室）
 })();
 </script>
 
